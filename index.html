@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>3D 무한 웨이브 PVP</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d18;color:#fff;font-family:system-ui,sans-serif}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 4px #000}
+#top{display:flex;justify-content:space-between;padding:12px;gap:8px;font-weight:800}
+.pill{background:#07111dcc;border:1px solid #ffffff30;border-radius:12px;padding:8px 12px}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:25px;color:#fff}
+#feed{position:absolute;top:64px;left:12px;font-size:13px;line-height:1.5}
+#bottom{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);text-align:center}
+#health{width:180px;height:12px;background:#401b24;border:1px solid #fff8;border-radius:9px;overflow:hidden;margin:5px auto}
+#hpbar{height:100%;width:100%;background:#31df82}
+#overlay{position:fixed;inset:0;background:linear-gradient(#07111ddd,#101a2bee);display:flex;align-items:center;justify-content:center;padding:18px;z-index:5}
+.panel{width:min(420px,100%);background:#101d31;border:1px solid #ffffff30;border-radius:20px;padding:22px;box-shadow:0 20px 60px #0009}
+h1{margin:0 0 8px;font-size:25px}p{color:#c2d0e5;font-size:14px;line-height:1.5}
+input{width:100%;padding:13px;margin:6px 0;background:#081321;color:white;border:1px solid #ffffff40;border-radius:10px;font-size:16px}
+button{border:0;border-radius:11px;padding:13px 16px;font-weight:800;font-size:15px;background:#36d68a;color:#062013;width:100%;margin-top:8px}
+#mobile{display:none;position:fixed;inset:0;pointer-events:none}
+#stick{position:absolute;bottom:25px;left:22px;width:120px;height:120px;border-radius:50%;background:#ffffff20;border:2px solid #ffffff55;pointer-events:auto;touch-action:none}
+#nub{position:absolute;width:48px;height:48px;border-radius:50%;background:#ffffff99;left:34px;top:34px}
+#fire{position:absolute;right:24px;bottom:35px;width:84px;height:84px;border-radius:50%;background:#ff594dcc;color:white;border:2px solid white;pointer-events:auto;touch-action:manipulation}
+#lookhint{position:absolute;right:18px;bottom:135px;color:#ffffffaa;font-size:12px}
+#shop{position:fixed;right:12px;top:74px;z-index:3;pointer-events:auto;width:auto;padding:9px 12px;background:#e7b84b;color:#241600}
+#shopPanel{display:none;position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,92vw);padding:18px;background:#101d31;border:1px solid #ffffff55;border-radius:16px;box-shadow:0 15px 50px #000b}
+#shopPanel button{margin-top:6px}#waveinfo{position:absolute;top:62px;right:12px}
+@media(pointer:coarse){#mobile{display:block}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="top"><div class="pill">❤️ <span id="hp">100</span></div><div class="pill">방 <span id="roomlabel">----</span> · 인원 <span id="count">1</span>/8</div><div class="pill">🏆 <span id="score">0</span></div></div>
+ <div id="feed"></div><div id="waveinfo" class="pill">웨이브 <span id="wave">0</span> · 크레딧 <span id="credits">0</span></div><div id="cross">＋</div>
+ <div id="bottom"><div id="health"><div id="hpbar"></div></div><small>WASD 이동 · 마우스 시점 · 클릭 발사 · ESC 포인터 해제</small></div>
+</div>
+<button id="shop">🛒 상점</button><div id="shopPanel"><h2>무기 상점</h2><p>크레딧: <b id="shopCredits">0</b></p><button data-weapon="rifle">돌격소총 · 무료</button><button data-weapon="shotgun">산탄총 · 150</button><button data-weapon="sniper">저격총 · 250</button><button id="closeShop" style="background:#52647c;color:white">닫기</button></div><div id="mobile"><div id="stick"><div id="nub"></div></div><button id="fire">발사</button><div id="lookhint">화면을 드래그해 시점 이동</div></div>
+<div id="overlay"><div class="panel">
+<h1>⚔️ 3D 무한 웨이브 PVP</h1><p>방 코드를 공유하고 친구와 실시간 대결하세요. 같은 서버 주소에 접속해야 함께 플레이할 수 있어요.</p>
+<input id="name" maxlength="12" placeholder="닉네임" value="플레이어">
+<input id="room" maxlength="8" placeholder="방 코드 (예: 1234)" value="ARENA">
+<select id="mode" style="width:100%;padding:13px;margin:6px 0;background:#081321;color:white;border:1px solid #ffffff40;border-radius:10px;font-size:16px"><option value="pve">무한 웨이브 PVE</option><option value="pvp">친구와 온라인 PVP</option></select>
+<button id="join">전투 시작</button>
+<p style="font-size:12px">PC: WASD 이동 / 마우스 조준 / 클릭 발사<br>모바일: 왼쪽 조이스틱 이동 / 오른쪽 화면 드래그 조준 / 발사 버튼</p>
+<div id="err" style="color:#ff9b9b;font-size:13px"></div>
+</div></div>
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+const mount=document.querySelector("#game");
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9bc8e8); scene.fog=new THREE.Fog(0x9bc8e8,24,65);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.shadowMap.enabled=true; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x52647c,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(8,15,6);sun.castShadow=true;scene.add(sun);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0x53677a,roughness:.95}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(80,40,0x9bb4c7,0x70869a);grid.position.y=.012;scene.add(grid);
+const wallMat=new THREE.MeshStandardMaterial({color:0x34485e});
+for(let i=0;i<4;i++){let w=new THREE.Mesh(new THREE.BoxGeometry(i%2?80:1.2,4,i%2?1.2:80),wallMat);w.position.set(0,2,i===0?-40:i===1?40:0);if(i>1)w.position.x=i===2?-40:40;scene.add(w)}
+// Arena cover blocks
+for(let i=0;i<12;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(2+Math.random()*2,1.2+Math.random()*1.5,2+Math.random()*2),new THREE.MeshStandardMaterial({color:[0x687f91,0x8a755d,0x536b61][i%3]}));b.position.set((Math.random()-.5)*27,b.geometry.parameters.height/2,(Math.random()-.5)*27);b.castShadow=true;b.receiveShadow=true;scene.add(b)}
+const mat=new THREE.MeshStandardMaterial({color:0x32d88c});
+const gun=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,.65),new THREE.MeshStandardMaterial({color:0x202a35,metalness:.7,roughness:.3}));gun.position.set(.28,-.22,-.48);camera.add(gun);scene.add(camera);
+const me={x:0,y:1.65,z:8,yaw:Math.PI,pitch:0,hp:100,score:0};
+const remotes=new Map();let ws=null,myId=null,joined=false,lastSend=0,fireCooldown=0;
+let gameMode="pve",wave=0,credits=0,weapon="rifle",weaponDamage=25,weaponDelay=.22,enemies=[],waveTimer=0,killsThisWave=0;
+const enemyMat=new THREE.MeshStandardMaterial({color:0x9b3548}),bossMat=new THREE.MeshStandardMaterial({color:0x5d32a8});
+function spawnWave(){wave++;killsThisWave=0;const n=4+wave*2;for(let i=0;i<n;i++){const boss=wave%5===0&&i===0;const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(boss?.7:.38,boss?1.2:.8,4,8),boss?bossMat:enemyMat);body.position.y=boss?1.2:.85;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(boss?.38:.25,12,10),new THREE.MeshStandardMaterial({color:0xd9b9a0}));head.position.y=boss?2.1:1.55;g.add(head);const a=Math.random()*Math.PI*2,r=13+Math.random()*16;g.position.set(Math.cos(a)*r,0,Math.sin(a)*r);scene.add(g);enemies.push({group:g,hp:boss?250:50+wave*5,maxHp:boss?250:50+wave*5,speed:boss?1.7:2+Math.random()*.8,damage:boss?22:10,boss,attack:0})}document.querySelector("#wave").textContent=wave;feed(wave%5===0?`보스 웨이브 ${wave}!`:`웨이브 ${wave} 시작!`)}
+function setCredits(v){credits=v;document.querySelector("#credits").textContent=v;document.querySelector("#shopCredits").textContent=v}
+function chooseWeapon(w){const costs={rifle:0,shotgun:150,sniper:250};if(credits<costs[w]){feed("크레딧이 부족해요!");return}if(w!==weapon)setCredits(credits-costs[w]);weapon=w;weaponDamage={rifle:25,shotgun:65,sniper:120}[w];weaponDelay={rifle:.22,shotgun:.7,sniper:.9}[w];feed(({rifle:"돌격소총 장착",shotgun:"산탄총 장착",sniper:"저격총 장착"})[w])}
+
+const keys={};addEventListener("keydown",e=>keys[e.code]=true);addEventListener("keyup",e=>keys[e.code]=false);
+function makeAvatar(){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.8,4,8),new THREE.MeshStandardMaterial({color:0xffb34d}));body.position.y=.85;body.castShadow=true;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,10),new THREE.MeshStandardMaterial({color:0xffd1a1}));head.position.y=1.55;g.add(head);const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.035,6,20),new THREE.MeshBasicMaterial({color:0x38e69a}));ring.rotation.x=Math.PI/2;ring.position.y=.05;g.add(ring);return g}
+function updatePlayers(list){const seen=new Set();for(const p of list){if(p.id===myId){me.hp=p.hp;me.score=p.score;continue}seen.add(p.id);let r=remotes.get(p.id);if(!r){r={group:makeAvatar(),data:p};scene.add(r.group);remotes.set(p.id,r)}r.data=p;r.group.position.set(p.x,0,p.z);r.group.rotation.y=p.yaw; r.group.visible=p.hp>0}
+for(const [id,r] of remotes)if(!seen.has(id)){scene.remove(r.group);remotes.delete(id)}
+document.querySelector("#count").textContent=list.length;document.querySelector("#score").textContent=me.score;document.querySelector("#hp").textContent=me.hp;document.querySelector("#hpbar").style.width=me.hp+"%"}
+function connect(){const proto=location.protocol==="https:"?"wss":"ws";ws=new WebSocket(`${proto}://${location.host}`);ws.onopen=()=>ws.send(JSON.stringify({type:"join",name:document.querySelector("#name").value||"플레이어",room:document.querySelector("#room").value||"ARENA"}));ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==="joined"){myId=m.id;joined=true;document.querySelector("#roomlabel").textContent=m.room;updatePlayers(m.players);document.querySelector("#overlay").style.display="none"}if(m.type==="players")updatePlayers(m.players);if(m.type==="error")document.querySelector("#err").textContent=m.message;if(m.type==="hit"){const r=remotes.get(m.target);if(r&&m.hp===0)r.group.visible=false;if(m.by===myId&&m.hp===0){me.score=m.score;document.querySelector("#score").textContent=me.score}if(m.target===myId){me.hp=m.hp;document.querySelector("#hp").textContent=me.hp;document.querySelector("#hpbar").style.width=me.hp+"%"}}if(m.type==="respawn"){me.hp=100;me.x=(Math.random()-.5)*8;me.z=(Math.random()-.5)*8}if(m.type==="chat")feed(`${m.name}: ${m.text}`)};ws.onclose=()=>{joined=false;document.querySelector("#overlay").style.display="flex";document.querySelector("#err").textContent="서버 연결이 끊어졌어요. 서버가 실행 중인지 확인해 주세요."}}
+document.querySelector("#join").onclick=()=>{document.querySelector("#err").textContent="";gameMode=document.querySelector("#mode").value;me.x=0;me.z=8;me.hp=100;me.score=0;setCredits(0);wave=0;enemies.forEach(e=>scene.remove(e.group));enemies=[];if(gameMode==="pve"){joined=true;myId="local";document.querySelector("#roomlabel").textContent="SOLO";document.querySelector("#count").textContent="1";document.querySelector("#overlay").style.display="none";spawnWave()}else connect()};
+document.querySelector("#shop").onclick=()=>{document.querySelector("#shopPanel").style.display="block"};document.querySelector("#closeShop").onclick=()=>document.querySelector("#shopPanel").style.display="none";document.querySelectorAll("[data-weapon]").forEach(b=>b.onclick=()=>chooseWeapon(b.dataset.weapon));
+function feed(t){const f=document.querySelector("#feed");f.textContent=t;setTimeout(()=>{if(f.textContent===t)f.textContent=""},2200)}
+function shoot(){if(!joined||fireCooldown>0)return;if(gameMode==="pvp"&&(!ws||ws.readyState!==1))return;fireCooldown=weaponDelay;const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);
+if(gameMode==="pve"){let chosen=null,dist=Infinity;for(const e of enemies){const box=new THREE.Box3().setFromObject(e.group);const hit=ray.ray.intersectBox(box,new THREE.Vector3());if(hit){const d=hit.distanceTo(camera.position);if(d<dist){dist=d;chosen=e}}}if(chosen&&dist<45){chosen.hp-=weaponDamage;if(chosen.hp<=0){scene.remove(chosen.group);enemies=enemies.filter(e=>e!==chosen);killsThisWave++;me.score++;setCredits(credits+(chosen.boss?100:25));document.querySelector("#score").textContent=me.score;if(enemies.length===0){feed(`웨이브 ${wave} 완료!`);waveTimer=3}}}gun.position.z=-.38;setTimeout(()=>gun.position.z=-.48,70);return}
+let best=null,dist=Infinity;for(const [id,r] of remotes){if(r.data.hp<=0)continue;const box=new THREE.Box3().setFromObject(r.group);const hit=ray.ray.intersectBox(box,new THREE.Vector3());if(hit){const d=hit.distanceTo(camera.position);if(d<dist){dist=d;best=id}}}if(best&&dist<35)ws.send(JSON.stringify({type:"shoot",target:best,damage:weaponDamage}));gun.position.z=-.38;setTimeout(()=>gun.position.z=-.48,70)}
+renderer.domElement.addEventListener("click",()=>{if(!joined)return;if(document.pointerLockElement!==renderer.domElement&&matchMedia("(pointer:fine)").matches){renderer.domElement.requestPointerLock();return}shoot()});
+addEventListener("mousemove",e=>{if(document.pointerLockElement===renderer.domElement){me.yaw-=e.movementX*.0025;me.pitch=Math.max(-1.2,Math.min(1.2,me.pitch-e.movementY*.0025))}});
+let touchLook=null;renderer.domElement.addEventListener("touchstart",e=>{if(e.touches.length===1)touchLook={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
+renderer.domElement.addEventListener("touchmove",e=>{if(!touchLook||e.touches.length!==1)return;const t=e.touches[0];const dx=t.clientX-touchLook.x,dy=t.clientY-touchLook.y;me.yaw-=dx*.006;me.pitch=Math.max(-1.2,Math.min(1.2,me.pitch-dy*.006));touchLook={x:t.clientX,y:t.clientY}},{passive:true});
+renderer.domElement.addEventListener("touchend",()=>touchLook=null);
+document.querySelector("#fire").addEventListener("pointerdown",e=>{e.preventDefault();shoot()});
+let stick={x:0,y:0};const base=document.querySelector("#stick"),nub=document.querySelector("#nub");base.addEventListener("pointerdown",e=>{base.setPointerCapture(e.pointerId);moveStick(e)});base.addEventListener("pointermove",e=>{if(e.buttons)moveStick(e)});base.addEventListener("pointerup",resetStick);base.addEventListener("pointercancel",resetStick);
+function moveStick(e){const r=base.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),k=Math.min(1,48/(len||1));stick.x=dx/48*k;stick.y=dy/48*k;nub.style.transform=`translate(${stick.x*38}px,${stick.y*38}px)`}
+function resetStick(){stick={x:0,y:0};nub.style.transform=""}
+function animate(t){requestAnimationFrame(animate);const dt=Math.min(.04,(t-(animate.last||t))/1000);animate.last=t;fireCooldown=Math.max(0,fireCooldown-dt);
+if(joined){if(gameMode==="pve"){for(const e of enemies){const dx=me.x-e.group.position.x,dz=me.z-e.group.position.z,d=Math.hypot(dx,dz)||1;e.group.position.x+=dx/d*e.speed*dt;e.group.position.z+=dz/d*e.speed*dt;e.attack-=dt;if(d<1.45&&e.attack<=0){me.hp=Math.max(0,me.hp-e.damage);e.attack=1.0;document.querySelector("#hp").textContent=me.hp;document.querySelector("#hpbar").style.width=me.hp+"%";if(me.hp<=0){feed("쓰러졌어요! 3초 후 부활합니다.");joined=false;setTimeout(()=>{me.hp=100;me.x=0;me.z=8;document.querySelector("#hp").textContent=100;document.querySelector("#hpbar").style.width="100%";joined=true;feed("전투 재개!")},3000)}}}if(waveTimer>0){waveTimer-=dt;if(waveTimer<=0&&joined)spawnWave()}}
+let f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-stick.y, s=(keys.KeyD?1:0)-(keys.KeyA?1:0)+stick.x;const len=Math.hypot(f,s);if(len>1){f/=len;s/=len}me.x+=(-Math.sin(me.yaw)*f+Math.cos(me.yaw)*s)*6*dt;me.z+=(-Math.cos(me.yaw)*f-Math.sin(me.yaw)*s)*6*dt;me.x=Math.max(-37,Math.min(37,me.x));me.z=Math.max(-37,Math.min(37,me.z));camera.position.set(me.x,me.y,me.z);camera.rotation.order="YXZ";camera.rotation.set(me.pitch,me.yaw,0);if(gameMode==="pvp"&&t-lastSend>50&&ws?.readyState===1){ws.send(JSON.stringify({type:"state",...me}));lastSend=t}}
+renderer.render(scene,camera)}
+animate(0);addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
