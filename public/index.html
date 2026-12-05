@@ -1,1 +1,137 @@
-
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>WAVE PVP</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101820;color:white;font-family:Arial;overflow:hidden}
+#game{display:block;width:100vw;height:100dvh;background:#456b49}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none}
+.panel{background:#0009;padding:10px;border-radius:10px}
+#menu{position:fixed;inset:0;background:#101820;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+input,button{font-size:18px;padding:12px;border:0;border-radius:9px}
+button{background:#28a56a;color:white;font-weight:bold}
+#controls{position:fixed;bottom:25px;left:0;right:0;display:flex;justify-content:space-between;padding:0 25px;pointer-events:none}
+#controls button{pointer-events:auto;width:75px;height:75px;border-radius:50%;background:#ffffff55;border:2px solid white}
+#status{font-size:14px;color:#b8e6c8}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+<div class="panel">체력: <span id="hp">100</span></div>
+<div class="panel">점수: <span id="score">0</span></div>
+<div class="panel">방: <span id="roomLabel">-</span></div>
+</div>
+<div id="menu">
+<h1>WAVE PVP</h1>
+<input id="playerName" placeholder="닉네임" maxlength="12" value="플레이어">
+<input id="roomName" placeholder="방 이름" maxlength="8" value="ARENA">
+<button id="start">게임 시작</button>
+<div id="status">서버 연결 대기 중</div>
+</div>
+<div id="controls">
+<button id="left">◀</button>
+<button id="fire">발사</button>
+<button id="right">▶</button>
+</div>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight}
+addEventListener("resize",resize);resize();
+let ws=null,me=null,players=[],score=0,hp=100;
+let x=0,z=0,angle=0,moving=0,playing=false;
+const keys={};
+function send(data){
+if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));
+}
+$("start").onclick=()=>{
+if(playing)return;
+const name=$("playerName").value||"플레이어";
+const room=$("roomName").value||"ARENA";
+const protocol=location.protocol==="https:"?"wss:":"ws:";
+ws=new WebSocket(protocol+"//"+location.host);
+$("status").textContent="서버 연결 중...";
+ws.onopen=()=>send({type:"join",name,room});
+ws.onmessage=e=>{
+const m=JSON.parse(e.data);
+if(m.type==="joined"){
+me=m.id;players=m.players;playing=true;
+$("menu").style.display="none";
+$("roomLabel").textContent=m.room;
+}
+if(m.type==="players")players=m.players;
+if(m.type==="hit"&&m.target===me){hp=m.hp;$("hp").textContent=hp}
+if(m.type==="hit"&&m.by===me){score=m.score;$("score").textContent=score}
+if(m.type==="respawn"){hp=100;$("hp").textContent=hp}
+if(m.type==="error")$("status").textContent=m.message;
+};
+ws.onclose=()=>{
+playing=false;$("menu").style.display="flex";
+$("status").textContent="연결이 끊어졌어요. 다시 시작해 주세요.";
+};
+ws.onerror=()=>{$("status").textContent="서버 연결 오류"};
+};
+function move(dir){moving=dir}
+$("left").ontouchstart=e=>{e.preventDefault();move(-1)};
+$("right").ontouchstart=e=>{e.preventDefault();move(1)};
+$("left").ontouchend=()=>move(0);
+$("right").ontouchend=()=>move(0);
+$("left").onmousedown=()=>move(-1);
+$("right").onmousedown=()=>move(1);
+addEventListener("mouseup",()=>move(0));
+$("fire").onclick=()=>{
+if(!playing||!me)return;
+const others=players.filter(p=>p.id!==me&&p.hp>0);
+if(!others.length)return;
+const target=others.sort((a,b)=>
+Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];
+send({type:"shoot",target:target.id,damage:25});
+};
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+function draw(){
+const w=canvas.width,h=canvas.height;
+ctx.clearRect(0,0,w,h);
+ctx.fillStyle="#456b49";ctx.fillRect(0,0,w,h);
+ctx.strokeStyle="#71966d";ctx.lineWidth=2;
+for(let i=0;i<14;i++){
+let px=(i*97-x*18)%w,py=(i*73-z*18)%h;
+ctx.beginPath();ctx.arc((px+w)%w,(py+h)%h,18,0,Math.PI*2);ctx.stroke();
+}
+ctx.fillStyle="#d6d6d6";ctx.fillRect(w/2-3,h/2-3,6,6);
+ctx.strokeStyle="white";ctx.lineWidth=2;
+ctx.beginPath();ctx.moveTo(w/2-12,h/2);ctx.lineTo(w/2+12,h/2);
+ctx.moveTo(w/2,h/2-12);ctx.lineTo(w/2,h/2+12);ctx.stroke();
+players.forEach(p=>{
+if(p.id===me||p.hp<=0)return;
+const dx=p.x-x,dz=p.z-z;
+const depth=Math.max(1,Math.hypot(dx,dz));
+const sx=w/2+dx*35,sy=h/2+dz*25;
+const size=Math.max(8,Math.min(45,300/depth));
+ctx.fillStyle="#f0b45a";
+ctx.beginPath();ctx.arc(sx,sy,size/2,0,Math.PI*2);ctx.fill();
+ctx.fillStyle="white";ctx.font="14px Arial";ctx.textAlign="center";
+ctx.fillText(p.name,sx,sy-size);
+ctx.fillStyle="#222";ctx.fillRect(sx-20,sy+size,40,5);
+ctx.fillStyle="#55dd77";ctx.fillRect(sx-20,sy+size,40*p.hp/100,5);
+});
+requestAnimationFrame(draw);
+}
+draw();
+setInterval(()=>{
+if(!playing||!me)return;
+if(keys.a||keys.arrowleft)angle-=.08;
+if(keys.d||keys.arrowright)angle+=.08;
+if(keys.w||keys.arrowup){x+=Math.sin(angle)*.15;z+=Math.cos(angle)*.15}
+if(keys.s||keys.arrowdown){x-=Math.sin(angle)*.15;z-=Math.cos(angle)*.15}
+if(moving)angle+=moving*.06;
+send({type:"state",x,y:1.6,z,yaw:angle,pitch:0});
+},100);
+</script>
+</body>
+</html>
